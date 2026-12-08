@@ -4,4 +4,10 @@ Sitio web estático de ChiquiDetalles para presentar regalos personalizados, arr
 
 ## Ejecutar localmente
 
-Abre `index.html` en un navegador. Las imágenes del sitio están en `assets/`.
+Abre `index.html` en un navegador. Si tienes Node.js, puedes servirlo localmente desde esta carpeta:
+
+```powershell
+npx serve .
+```
+
+Las imágenes del sitio están en `assets/`.
