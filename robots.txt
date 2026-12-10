@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://azuriquero-blip.github.io/ChiquiDetalles/sitemap.xml
