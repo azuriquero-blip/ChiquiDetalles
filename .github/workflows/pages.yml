@@ -1,4 +1,4 @@
-name: Deploy static site to GitHub Pages
+name: Build Flutter Web and deploy to GitHub Pages
 
 on:
   push:
@@ -25,10 +25,25 @@ jobs:
         uses: actions/checkout@v4
       - name: Configure Pages
         uses: actions/configure-pages@v5
-      - name: Upload site artifact
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Flutter dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+      - name: Build Flutter Web for the project URL
+        working-directory: flutter_app
+        run: flutter build web --release --base-href /ChiquiDetalles/
+      - name: Copy search engine files
+        run: |
+          cp robots.txt flutter_app/build/web/robots.txt
+          cp sitemap.xml flutter_app/build/web/sitemap.xml
+      - name: Upload Flutter site artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: flutter_app/build/web
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
