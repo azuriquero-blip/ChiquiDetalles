@@ -13,7 +13,9 @@ const _tikTokUrl = 'https://www.tiktok.com/@chiqui_detalles';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const url = String.fromEnvironment('SUPABASE_URL');
-  const key = String.fromEnvironment('SUPABASE_ANON_KEY');
+  const publishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
+  const legacyAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  const key = publishableKey != '' ? publishableKey : legacyAnonKey;
   final configured = url.isNotEmpty && key.isNotEmpty;
   if (configured) await Supabase.initialize(url: url, anonKey: key);
   runApp(const ChiquiStoreApp());
@@ -71,8 +73,9 @@ class _StoreHomeState extends State<StoreHome> {
   late final Future<List<GiftProduct>> _catalog = _loadCatalog();
 
   Future<List<GiftProduct>> _loadCatalog() async {
-    if (const String.fromEnvironment('SUPABASE_URL').isEmpty ||
-        const String.fromEnvironment('SUPABASE_ANON_KEY').isEmpty) return _products;
+    const hasPublicKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY') != '' ||
+        String.fromEnvironment('SUPABASE_ANON_KEY') != '';
+    if (const String.fromEnvironment('SUPABASE_URL').isEmpty || !hasPublicKey) return _products;
     try {
       final rows = await Supabase.instance.client.from('products')
           .select('name, description').eq('active', true).order('name');
@@ -438,7 +441,8 @@ class _AdminGateState extends State<AdminGate> {
 
   bool get _configured =>
       const String.fromEnvironment('SUPABASE_URL').isNotEmpty &&
-      const String.fromEnvironment('SUPABASE_ANON_KEY').isNotEmpty;
+      (const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY') != '' ||
+       const String.fromEnvironment('SUPABASE_ANON_KEY') != '');
 
   @override
   void initState() {

@@ -16,7 +16,7 @@ Para conectarlo a un proyecto Supabase:
 ```sh
 flutter run -d chrome \
   --dart-define=SUPABASE_URL=https://TU-PROYECTO.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=TU_CLAVE_PUBLICA
+  --dart-define=SUPABASE_PUBLISHABLE_KEY=sb_publishable_TU_CLAVE_PUBLICA
 ```
 
 Aplicar primero `../database/001_initial_schema.sql` en una instancia PostgreSQL/Supabase. Aún se debe configurar autenticación, políticas RLS, almacenamiento de imágenes, número de WhatsApp, pasarela de pago y proveedor de despliegue. No publicar una clave de servicio en la aplicación Flutter; solo la clave pública del cliente, con políticas RLS activas.
@@ -28,7 +28,7 @@ La aplicación conserva las fotografías originales del catálogo en `assets/`. 
 1. En un proyecto Supabase, ejecuta `../database/001_initial_schema.sql` y después `../database/002_supabase_admin_security.sql` desde SQL Editor.
 2. En Authentication → Users, invita al correo que será administrador. La persona debe aceptar la invitación y confirmar el correo.
 3. En SQL Editor, ejecuta `select public.bootstrap_first_admin('CORREO_CONFIRMADO', 'Nombre administrador');` sustituyendo el correo y nombre. La función solo concede el primer rol `admin` y no es ejecutable desde la app pública.
-4. En el repositorio GitHub abre Settings → Secrets and variables → Actions y agrega `SUPABASE_URL` y `SUPABASE_ANON_KEY` con los valores del proyecto. No agregues `service_role`.
+4. En el repositorio GitHub abre Settings → Secrets and variables → Actions y agrega `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY` con los valores del proyecto. Para proyectos antiguos, también se admite `SUPABASE_ANON_KEY`. No agregues `service_role` ni una clave `sb_secret_...`.
 5. Envía un commit a `main`. GitHub Actions recompila la app. Después ingresa en `https://azuriquero-blip.github.io/ChiquiDetalles/#/admin` con el correo y contraseña del usuario invitado.
 
 El acceso al panel administra productos y consulta el catálogo. Las demás tablas ya quedan protegidas por RLS y pueden habilitarse por etapas.
