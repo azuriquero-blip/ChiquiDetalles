@@ -806,6 +806,10 @@ class _AdminGateState extends State<AdminGate> {
   bool _authorized = false;
   String? _error;
 
+  void _backToStore() {
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
   bool get _configured =>
       const String.fromEnvironment('SUPABASE_URL').isNotEmpty &&
       (const String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY') != '' ||
@@ -879,7 +883,7 @@ class _AdminGateState extends State<AdminGate> {
             textAlign: TextAlign.center),
         const SizedBox(height: 18),
         OutlinedButton(
-            onPressed: () => Navigator.maybePop(context),
+            onPressed: _backToStore,
             child: const Text('Volver a la tienda')),
       ]));
     }
@@ -931,7 +935,7 @@ class _AdminGateState extends State<AdminGate> {
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Text('Ingresar')),
             TextButton(
-                onPressed: () => Navigator.maybePop(context),
+                onPressed: _backToStore,
                 child: const Text('Volver a la tienda')),
           ],
         )));
