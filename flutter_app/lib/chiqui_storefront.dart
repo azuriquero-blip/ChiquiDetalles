@@ -34,11 +34,12 @@ class ChiquiStoreApp extends StatelessWidget {
           textTheme: GoogleFonts.latoTextTheme(),
           useMaterial3: true,
         ),
-        // On GitHub Pages, open the admin screen directly when the browser
-        // loads the Flutter hash route (/#/admin).
-        home: Uri.base.fragment.split('?').first == '/admin'
-            ? const AdminGate()
-            : const StoreHome(),
+        // Keep the storefront at `/` so the admin page can always return to it.
+        // GitHub Pages uses Flutter's hash route for direct admin links.
+        initialRoute: Uri.base.fragment.split('?').first == '/admin'
+            ? '/admin'
+            : '/',
+        home: const StoreHome(),
         routes: {'/admin': (_) => const AdminGate()},
       );
 }
