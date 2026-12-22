@@ -36,7 +36,8 @@ class ChiquiStoreApp extends StatelessWidget {
         ),
         // Keep the storefront at `/` so the admin page can always return to it.
         // GitHub Pages uses Flutter's hash route for direct admin links.
-        initialRoute: Uri.base.fragment.split('?').first == '/admin'
+        initialRoute: Uri.base.fragment.split('?').first == '/admin' ||
+                Uri.base.queryParameters['recovery'] == '1'
             ? '/admin'
             : '/',
         home: const StoreHome(),
@@ -803,9 +804,12 @@ class AdminGate extends StatefulWidget {
 class _AdminGateState extends State<AdminGate> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _newPassword = TextEditingController();
   bool _busy = false;
   bool _authorized = false;
+  bool _recoveryMode = Uri.base.queryParameters['recovery'] == '1';
   String? _error;
+  String? _notice;
 
   void _backToStore() {
     Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
@@ -828,7 +832,70 @@ class _AdminGateState extends State<AdminGate> {
   void dispose() {
     _email.dispose();
     _password.dispose();
+    _newPassword.dispose();
     super.dispose();
+  }
+
+  Future<void> _sendRecovery() async {
+    if (_email.text.trim().isEmpty) {
+      setState(() => _error = 'Escribe primero el correo de tu cuenta.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final redirectTo =
+          '${Uri.base.origin}${Uri.base.path}?recovery=1';
+      await Supabase.instance.client.auth.resetPasswordForEmail(
+        _email.text.trim(),
+        redirectTo: redirectTo,
+      );
+      if (mounted) {
+        setState(() => _notice =
+            'Si el correo corresponde a una cuenta, recibirás un enlace para crear una contraseña nueva.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error =
+            'No se pudo enviar el enlace. Revisa la configuración de URL de Supabase e inténtalo de nuevo.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _saveNewPassword() async {
+    if (_newPassword.text.length < 8) {
+      setState(() => _error = 'La contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(password: _newPassword.text),
+      );
+      await Supabase.instance.client.auth.signOut();
+      if (mounted) {
+        setState(() {
+          _recoveryMode = false;
+          _newPassword.clear();
+          _password.clear();
+          _notice = 'Contraseña actualizada. Ya puedes iniciar sesión.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'No se pudo actualizar la contraseña. Pide un enlace nuevo e inténtalo otra vez.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _checkAdmin() async {
@@ -888,6 +955,34 @@ class _AdminGateState extends State<AdminGate> {
             child: const Text('Volver a la tienda')),
       ]));
     }
+    if (_recoveryMode) {
+      return _adminShell(ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('Nueva contraseña',
+                style: GoogleFonts.playfairDisplay(
+                    color: _rose, fontSize: 28, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            const Text('Escribe una contraseña nueva de al menos 8 caracteres.'),
+            const SizedBox(height: 18),
+            TextField(
+                controller: _newPassword,
+                obscureText: true,
+                decoration: const InputDecoration(
+                    labelText: 'Nueva contraseña', border: OutlineInputBorder())),
+            if (_error != null)
+              Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(_error!, style: const TextStyle(color: Colors.red))),
+            const SizedBox(height: 16),
+            FilledButton(
+                onPressed: _busy ? null : _saveNewPassword,
+                child: _busy
+                    ? const SizedBox(width: 20, height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Guardar contraseña')),
+          ])));
+    }
     if (_authorized)
       return _ProductAdmin(onSignOut: () async {
         await Supabase.instance.client.auth.signOut();
@@ -926,6 +1021,11 @@ class _AdminGateState extends State<AdminGate> {
                   padding: const EdgeInsets.only(top: 10),
                   child:
                       Text(_error!, style: const TextStyle(color: Colors.red))),
+            if (_notice != null)
+              Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(_notice!,
+                      style: const TextStyle(color: Colors.green))),
             const SizedBox(height: 16),
             FilledButton(
                 onPressed: _busy ? null : _signIn,
@@ -935,6 +1035,9 @@ class _AdminGateState extends State<AdminGate> {
                         height: 20,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Text('Ingresar')),
+            TextButton(
+                onPressed: _busy ? null : _sendRecovery,
+                child: const Text('Olvidé mi contraseña')),
             TextButton(
                 onPressed: _backToStore,
                 child: const Text('Volver a la tienda')),
