@@ -35,7 +35,13 @@ jobs:
         run: flutter pub get
       - name: Build Flutter Web for the project URL
         working-directory: flutter_app
-        run: flutter build web --release --base-href /ChiquiDetalles/
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: >-
+          flutter build web --release --base-href /ChiquiDetalles/
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
       - name: Copy search engine files
         run: |
           cp robots.txt flutter_app/build/web/robots.txt

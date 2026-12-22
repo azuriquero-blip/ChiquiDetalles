@@ -33,6 +33,7 @@ class ChiquiStoreApp extends StatelessWidget {
           useMaterial3: true,
         ),
         home: const StoreHome(),
+        routes: {'/admin': (_) => const AdminGate()},
       );
 }
 
@@ -76,15 +77,26 @@ class _StoreHomeState extends State<StoreHome> {
       final rows = await Supabase.instance.client.from('products')
           .select('name, description').eq('active', true).order('name');
       if (rows.isEmpty) return _products;
-      return (rows as List).asMap().entries.map((entry) {
-        final row = entry.value as Map<String, dynamic>;
-        final fallback = _products[entry.key % _products.length];
-        return GiftProduct(row['name'] as String? ?? fallback.name,
-            row['description'] as String? ?? fallback.description, fallback.image);
+      return (rows as List).map((raw) {
+        final row = raw as Map<String, dynamic>;
+        final name = row['name'] as String? ?? 'Detalle especial';
+        return GiftProduct(name, row['description'] as String? ?? '', _productImage(name));
       }).toList();
     } catch (_) {
       return _products;
     }
+  }
+
+  String _productImage(String name) {
+    final normalized = name.toLowerCase();
+    if (normalized.contains('caja') || normalized.contains('funda')) return 'assets/personalized_gift_boxes.png';
+    if (normalized.contains('globo')) return 'assets/bubble_balloon_teddy.png';
+    if (normalized.contains('taza')) return 'assets/personalized_sublimation_mugs.png';
+    if (normalized.contains('flor') || normalized.contains('rosa')) return 'assets/floral_arrangements_messages.png';
+    if (normalized.contains('canasta') || normalized.contains('dulce')) return 'assets/gift_basket.jpg';
+    if (normalized.contains('fiesta')) return 'assets/special_party_gifts.jpeg';
+    if (normalized.contains('ocasión') || normalized.contains('ocasion')) return 'assets/pastel_hello_kitty_gift_bouquet.png';
+    return 'assets/variety_gift_arrangement.png';
   }
 
   @override
@@ -400,9 +412,187 @@ class _StoreHomeState extends State<StoreHome> {
   Widget _footer() => Container(
         color: const Color(0xFFFFDCE9),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13),
-        child: const Wrap(alignment: WrapAlignment.spaceBetween, spacing: 15, runSpacing: 6,
-          children: [Text('© ChiquiDetalles · Regalos con cariño'), Text('Atención: lunes a domingo · Consulta disponibilidad')]),
+        child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 15, runSpacing: 6,
+          children: [
+            const Text('© ChiquiDetalles · Regalos con cariño'),
+            const Text('Atención: lunes a domingo · Consulta disponibilidad'),
+            TextButton(onPressed: () => Navigator.pushNamed(context, '/admin'),
+              child: const Text('Administración')),
+          ]),
       );
+}
+
+class AdminGate extends StatefulWidget {
+  const AdminGate({super.key});
+
+  @override
+  State<AdminGate> createState() => _AdminGateState();
+}
+
+class _AdminGateState extends State<AdminGate> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  bool _authorized = false;
+  String? _error;
+
+  bool get _configured =>
+      const String.fromEnvironment('SUPABASE_URL').isNotEmpty &&
+      const String.fromEnvironment('SUPABASE_ANON_KEY').isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_configured && Supabase.instance.client.auth.currentSession != null) {
+      _checkAdmin();
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkAdmin() async {
+    try {
+      final allowed = await Supabase.instance.client.rpc('is_admin') as bool? ?? false;
+      if (mounted) setState(() => _authorized = allowed);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo validar el rol administrador.');
+    }
+  }
+
+  Future<void> _signIn() async {
+    setState(() { _busy = true; _error = null; });
+    try {
+      await Supabase.instance.client.auth.signInWithPassword(
+        email: _email.text.trim(), password: _password.text,
+      );
+      final allowed = await Supabase.instance.client.rpc('is_admin') as bool? ?? false;
+      if (!allowed) {
+        await Supabase.instance.client.auth.signOut();
+        throw const AuthException('Esta cuenta no tiene el rol administrador.');
+      }
+      if (mounted) setState(() => _authorized = true);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'No se pudo iniciar sesión. Verifica el correo, la contraseña y el rol asignado.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_configured) {
+      return _adminShell(Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.cloud_off_outlined, color: _rose, size: 48),
+        const SizedBox(height: 14),
+        Text('Falta conectar la base de datos', textAlign: TextAlign.center,
+          style: GoogleFonts.playfairDisplay(fontSize: 25, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 10),
+        const Text('Este proyecto necesita la URL y la clave pública de Supabase configuradas en GitHub Actions. La cuenta administradora se activa allí y se valida desde este panel.', textAlign: TextAlign.center),
+        const SizedBox(height: 18),
+        OutlinedButton(onPressed: () => Navigator.maybePop(context), child: const Text('Volver a la tienda')),
+      ]));
+    }
+    if (_authorized) return _ProductAdmin(onSignOut: () async {
+      await Supabase.instance.client.auth.signOut();
+      if (mounted) setState(() => _authorized = false);
+    });
+    return _adminShell(ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: Column(
+      mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Administración', textAlign: TextAlign.center,
+          style: GoogleFonts.playfairDisplay(color: _rose, fontSize: 31, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 7),
+        const Text('Inicia sesión con tu cuenta administradora.', textAlign: TextAlign.center),
+        const SizedBox(height: 20),
+        TextField(controller: _email, keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.username], decoration: const InputDecoration(labelText: 'Correo', border: OutlineInputBorder())),
+        const SizedBox(height: 12),
+        TextField(controller: _password, obscureText: true, autofillHints: const [AutofillHints.password],
+          onSubmitted: (_) => _busy ? null : _signIn(),
+          decoration: const InputDecoration(labelText: 'Contraseña', border: OutlineInputBorder())),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(_error!, style: const TextStyle(color: Colors.red))),
+        const SizedBox(height: 16),
+        FilledButton(onPressed: _busy ? null : _signIn,
+          child: _busy ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Ingresar')),
+        TextButton(onPressed: () => Navigator.maybePop(context), child: const Text('Volver a la tienda')),
+      ],
+    )));
+  }
+
+  Widget _adminShell(Widget child) => Scaffold(
+    backgroundColor: _pale,
+    appBar: AppBar(title: const Text('Chiqui Detalles · Administración'), backgroundColor: _pale),
+    body: Center(child: Padding(padding: const EdgeInsets.all(22), child: Card(
+      color: const Color(0xFFFFFDFC), child: Padding(padding: const EdgeInsets.all(24), child: child)))),
+  );
+}
+
+class _ProductAdmin extends StatefulWidget {
+  const _ProductAdmin({required this.onSignOut});
+  final Future<void> Function() onSignOut;
+
+  @override
+  State<_ProductAdmin> createState() => _ProductAdminState();
+}
+
+class _ProductAdminState extends State<_ProductAdmin> {
+  Future<List<Map<String, dynamic>>> _load() async =>
+      List<Map<String, dynamic>>.from(await Supabase.instance.client
+          .from('products').select('id, name, description, base_price, currency, active').order('name'));
+
+  Future<void> _edit([Map<String, dynamic>? current]) async {
+    final name = TextEditingController(text: current?['name'] as String? ?? '');
+    final description = TextEditingController(text: current?['description'] as String? ?? '');
+    final price = TextEditingController(text: current?['base_price']?.toString() ?? '');
+    final formKey = GlobalKey<FormState>();
+    final save = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
+      title: Text(current == null ? 'Agregar producto' : 'Editar producto'),
+      content: SizedBox(width: 420, child: Form(key: formKey, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextFormField(controller: name, decoration: const InputDecoration(labelText: 'Nombre'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe un nombre' : null),
+        TextFormField(controller: description, decoration: const InputDecoration(labelText: 'Descripción'), maxLines: 2),
+        TextFormField(controller: price, decoration: const InputDecoration(labelText: 'Precio (USD)'), keyboardType: const TextInputType.numberWithOptions(decimal: true), validator: (v) => num.tryParse(v ?? '') == null ? 'Escribe un precio válido' : null),
+      ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () { if (formKey.currentState!.validate()) Navigator.pop(context, true); }, child: const Text('Guardar'))],
+    ));
+    if (save == true) {
+      final data = {'name': name.text.trim(), 'description': description.text.trim(), 'base_price': num.parse(price.text), 'currency': 'USD', 'active': current?['active'] ?? true};
+      if (current == null) {
+        await Supabase.instance.client.from('products').insert(data);
+      } else {
+        await Supabase.instance.client.from('products').update(data).eq('id', current['id']);
+      }
+      if (mounted) setState(() {});
+    }
+    name.dispose(); description.dispose(); price.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: _pale,
+    appBar: AppBar(title: const Text('Catálogo · Administración'), backgroundColor: _pale,
+      actions: [TextButton.icon(onPressed: widget.onSignOut, icon: const Icon(Icons.logout), label: const Text('Cerrar sesión'))]),
+    floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(), icon: const Icon(Icons.add), label: const Text('Agregar producto')),
+    body: FutureBuilder<List<Map<String, dynamic>>>(future: _load(), builder: (context, snapshot) {
+      if (snapshot.hasError) return const Center(child: Text('No se pudieron cargar los productos. Revisa la conexión y los permisos de Supabase.'));
+      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+      if (snapshot.data!.isEmpty) return const Center(child: Text('Todavía no hay productos. Usa “Agregar producto” para crear el primero.'));
+      return ListView.builder(padding: const EdgeInsets.fromLTRB(16, 12, 16, 90), itemCount: snapshot.data!.length,
+        itemBuilder: (context, index) {
+          final item = snapshot.data![index];
+          final price = (item['base_price'] as num).toStringAsFixed(2);
+          return Card(color: const Color(0xFFFFFDFC), child: ListTile(
+            title: Text(item['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800)),
+            subtitle: Text('$price ${item['currency']} · ${item['active'] == true ? 'Activo' : 'Oculto'}'),
+            trailing: IconButton(onPressed: () => _edit(item), tooltip: 'Editar producto', icon: const Icon(Icons.edit_outlined)),
+          ));
+        });
+    }),
+  );
 }
 
 class _Benefit extends StatelessWidget {

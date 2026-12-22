@@ -23,6 +23,16 @@ Aplicar primero `../database/001_initial_schema.sql` en una instancia PostgreSQL
 
 La aplicación conserva las fotografías originales del catálogo en `assets/`. El esquema SQL está en `../database/001_initial_schema.sql`. Para operar pedidos, pagos e inventario con datos persistentes aún hay que crear y configurar la instancia Supabase, habilitar políticas RLS de cliente y personal y desarrollar el panel interno.
 
+## Conectar Supabase y crear la primera cuenta administradora
+
+1. En un proyecto Supabase, ejecuta `../database/001_initial_schema.sql` y después `../database/002_supabase_admin_security.sql` desde SQL Editor.
+2. En Authentication → Users, invita al correo que será administrador. La persona debe aceptar la invitación y confirmar el correo.
+3. En SQL Editor, ejecuta `select public.bootstrap_first_admin('CORREO_CONFIRMADO', 'Nombre administrador');` sustituyendo el correo y nombre. La función solo concede el primer rol `admin` y no es ejecutable desde la app pública.
+4. En el repositorio GitHub abre Settings → Secrets and variables → Actions y agrega `SUPABASE_URL` y `SUPABASE_ANON_KEY` con los valores del proyecto. No agregues `service_role`.
+5. Envía un commit a `main`. GitHub Actions recompila la app. Después ingresa en `https://azuriquero-blip.github.io/ChiquiDetalles/#/admin` con el correo y contraseña del usuario invitado.
+
+El acceso al panel administra productos y consulta el catálogo. Las demás tablas ya quedan protegidas por RLS y pueden habilitarse por etapas.
+
 ## Publicar en la URL actual de GitHub Pages
 
 El workflow `../.github/workflows/flutter-pages.yml` descarga dependencias, compila Flutter Web con la base `/ChiquiDetalles/` y publica el artefacto al hacer push a `main` o `master`. Los pull requests solo compilan.
